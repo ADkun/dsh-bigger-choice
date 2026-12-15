@@ -69,6 +69,9 @@
  *   * 排序：免费的最前，然后按价格从低到高，没有价格标注的排到本组最后，
  *     同价保持原序（用户明确说同价内不做要求）。收藏**不**改变顺序——
  *     用户明确说收藏的模型不必固定在顶部。
+ *   * 右键模型触发器直达模型列表：在 [data-composer-card] 内的
+ *     button[aria-haspopup="menu"]（模型触发器）右键时，先照常打开菜单再于下一帧点掉
+ *     根菜单第一个 menuitem（「模型」单元格）完成 drill；左键的两级菜单完全不变。
  *   * 开关状态（freeOnly / favOnly）是模块级变量：同一次会话里反复开关弹层都保持。
  *     收藏清单存在 localStorage（键 "dsh-bigger-choice:favorites"），以
  *     「提供商名::模型显示名」为键，刷新页面、重开弹层都还在；换浏览器或清缓存会丢。
@@ -665,13 +668,52 @@ window.__ModuleLoader__.load({
       return () => style.remove()
     }
 
+    /**
+     * 右键直达模型列表：在输入框的模型触发器上右键，跳过「触发 → 根菜单（模型 / 推理…）」
+     * 的第一级，直接落到模型列表面板。不改 React 状态——右键时先让宿主正常打开菜单
+     * （定位与测量仍归宿主），下一帧把根菜单里的第一个 menuitem（永远是「模型」单元格）
+     * 点掉，等价于宿主自己的 drill。左键行为完全不变。
+     */
+    function bindContextMenuShortcut() {
+      if (typeof document === 'undefined') return () => {}
+      const drillToModelPane = (menu) => {
+        if (menu.querySelector('[id$="-models"]') !== null) return
+        const first = menu.querySelector('[role="menuitem"]')
+        if (first !== null) first.click()
+      }
+      const openModelPane = (trigger) => {
+        const existing = document.querySelector('[data-model-menu]')
+        if (existing !== null) { drillToModelPane(existing); return }
+        trigger.click()
+        let frames = 0
+        const tick = () => {
+          const menu = document.querySelector('[data-model-menu]')
+          if (menu !== null) { drillToModelPane(menu); return }
+          if (frames++ < 30) requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }
+      const onContextMenu = (event) => {
+        const target = event.target
+        if (target instanceof Element === false) return
+        const trigger = target.closest('button[aria-haspopup="menu"]')
+        if (trigger === null || trigger.closest('[data-composer-card]') === null) return
+        event.preventDefault()
+        openModelPane(trigger)
+      }
+      document.addEventListener('contextmenu', onContextMenu, true)
+      return () => document.removeEventListener('contextmenu', onContextMenu, true)
+    }
+
     function installAll() {
       loadFavs()
       const disposeStyle = install()
       const disposeWatch = watch()
+      const disposeContextMenu = bindContextMenuShortcut()
       return () => {
         disposeStyle()
         disposeWatch()
+        disposeContextMenu()
       }
     }
 
