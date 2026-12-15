@@ -1,6 +1,6 @@
 {
   "name": "dsh-bigger-choice",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "private": true,
   "description": "Enlarges the built-in composer model picker's popup (taller and wider) so one screen shows many more models, adds 免费 (free-only) and 收藏 (favorites) filter toggles next to the search box that combine with each other, lets you star models inline (hover star, persistent star + emphasized row), and sorts each provider's models cheapest-first. Client-only: it injects one stylesheet that overrides the host popup's box (which the host then measures and places as usual) plus a small DOM controller for the toggles, stars, filters and price sort.",
   "type": "module",

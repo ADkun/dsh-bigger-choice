@@ -40,10 +40,11 @@
  * 「免费」「收藏」两枚开关 + 价格排序 + 行内星星，不再只是一份样式表，
  * 而是一小段 DOM 控制器：
  *
- *   * 弹层是 portal 到 document.body 的，所以在 body 上挂一个 MutationObserver
- *     （只看 childList，不看 subtree）发现弹层挂载/卸载；挂载后再给这个弹层挂一个
- *     childList+subtree 的观察器——面板切换（根面板/模型面板/推理档位）、搜索输入、
- *     清空按钮出现消失等 React 重渲染都会走到这里。
+ *   * 弹层是 portal 到 document.body 的，所以在 body 上挂一个 childList+subtree 的
+ *     MutationObserver 发现弹层挂载/卸载。DSH 0.3 起 MenuSurface 的 Portal 会先把
+ *     弹层包进一层无 id 的定位 div 再挂到 body，所以新增节点要用 menusWithin 递归
+ *     找（新旧两种结构都认）；挂载后再给弹层挂一个 childList+subtree 观察器——面板
+ *     切换（根面板/模型面板/推理档位）、搜索输入、清空按钮出现消失等重渲染都走这里。
  *   * 每次变更过一个 microtask 批处理（flush），并且只有模型面板才动手：
  *     判据是弹层里存在 id 以 -models 结尾的滚动容器（宿主 `id={id}-models`），
  *     根面板与推理档位面板都没有它，天然免疫。
@@ -589,6 +590,20 @@ window.__ModuleLoader__.load({
         node.id.endsWith('-menu') === true &&
         node.querySelector('[role="menuitem"], [role="menuitemradio"], [role="searchbox"], [data-menu-group]') !== null
 
+      /**
+       * 一个新增/移除的节点里可能藏着弹层：它本身就是弹层，或（DSH 0.3 起
+       * MenuSurface 的 Portal 先挂一层无 id 的定位包装 div，弹层嵌在它里面）
+       * 它是弹层的祖先。把其中所有弹层找出来，不论 portal 裹了几层都认得。
+       */
+      const menusWithin = (node) => {
+        if (node instanceof Element === false) return []
+        const found = looksLikeMenu(node) === true ? [node] : []
+        for (const el of node.querySelectorAll('[id$="-menu"]')) {
+          if (looksLikeMenu(el) === true && found.includes(el) === false) found.push(el)
+        }
+        return found
+      }
+
       const trackMenu = (menu) => {
         if (menuWatchers.has(menu) === true) return
         // childList+subtree：宿主增删行；attributes 只看 class——宿主重渲染整行时
@@ -609,17 +624,22 @@ window.__ModuleLoader__.load({
         pendingMenus.delete(menu)
       }
 
+      // body 观察 childList+subtree：DSH 0.3 起 MenuSurface 的 Portal 会把弹层包进
+      // 一层无 id 的定位 div 再挂到 body，弹层不再一定是 body 的直接子节点。
+      // 每个增删的节点都用 menusWithin 递归找一遍，新旧两种结构下都认得出弹层。
       const bodyWatcher = new MutationObserver((records) => {
         for (const record of records) {
-          for (const node of record.addedNodes) if (looksLikeMenu(node) === true) trackMenu(node)
+          for (const node of record.addedNodes) for (const menu of menusWithin(node)) trackMenu(menu)
           for (const node of record.removedNodes) {
-            if (node instanceof Element && typeof node.id === 'string' && node.id.endsWith('-menu') === true) untrackMenu(node)
+            if (node instanceof Element === false) continue
+            if (typeof node.id === 'string' && node.id.endsWith('-menu') === true) untrackMenu(node)
+            for (const el of node.querySelectorAll('[id$="-menu"]')) untrackMenu(el)
           }
         }
       })
-      bodyWatcher.observe(body, { childList: true, subtree: false })
+      bodyWatcher.observe(body, { childList: true, subtree: true })
       // 插件加载（或热重载）时弹层可能已经开着：先扫一遍现有的。
-      for (const child of body.children) if (looksLikeMenu(child) === true) trackMenu(child)
+      for (const menu of body.querySelectorAll('[id$="-menu"]')) if (looksLikeMenu(menu) === true) trackMenu(menu)
 
       return () => {
         bodyWatcher.disconnect()

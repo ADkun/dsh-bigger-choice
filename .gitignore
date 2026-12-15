@@ -14,3 +14,6 @@ Thumbs.db
 # Local verification scratch (isolated DSH_HOME, probe profiles, screenshots)
 .verify/
 .probe-*
+
+# Local task scratch (jsdom verification scripts etc.)
+_tmp/
